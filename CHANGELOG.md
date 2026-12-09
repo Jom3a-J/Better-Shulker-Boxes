@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.7
+
+### Fixed
+
+- **The arrow keys did nothing while a preview was open, and the preview closed after an arrow
+  or Space press until the mouse moved.** Minecraft 26.4 treats those keys as keyboard navigation,
+  which stopped the box under the mouse from counting as hovered. The preview's own keys now keep
+  it.
+- **Shulker Box tooltips in the recipe book and in item-list mods were cut down to the name.**
+  Only a slot's tooltip makes way for the preview again, as on 26.3.
+
+### Changed
+
+- **Fabric: needs Fabric Loader 0.20.0 or newer.** Fabric API and Cloth Config for 26.4 already
+  needed it; the mod now says so itself.
+
 ## 1.6.6
 
 ### Changed
