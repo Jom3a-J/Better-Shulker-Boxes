@@ -17,6 +17,7 @@ import com.bettershulker.util.ContainerHelper;
 import com.bettershulker.util.ContainerTransfer;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.InputType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
@@ -123,7 +124,26 @@ public abstract class HandledScreenMixin extends Screen {
     /** The slot under the mouse, or null. */
     @Unique
     private Slot bettershulker$hoveredSlot() {
-        SlotWidget widget = this.getHoveredSlot();        return widget == null ? null : widget.slot();
+        SlotWidget widget = this.getHoveredSlot();
+        return widget == null ? null : widget.slot();
+    }
+
+    /**
+     * Whether a key belongs to the preview. 26.4 counts an arrow or Space press as keyboard
+     * navigation, and while it does the mouse is over no slot, which loses the box these keys
+     * steer. See {@link #bettershulker$onKeyPressed}.
+     */
+    @Unique
+    private static boolean bettershulker$isPreviewKey(KeyEvent keyEvent) {
+        if (ClientKeybinds.getRestockKey().matches(keyEvent)
+                || ClientKeybinds.getSelectSlotKey().matches(keyEvent)
+                || ClientKeybinds.getExtractKey().matches(keyEvent)) return true;
+        if (!BetterShulkerConfig.secondaryTooltipEnabled) return false;
+        int keyCode = keyEvent.key();
+        return ClientKeybinds.getScrollLeftKey().matches(keyEvent)
+                || ClientKeybinds.getScrollRightKey().matches(keyEvent)
+                || keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_RIGHT
+                || keyCode == InputConstants.KEY_UP || keyCode == InputConstants.KEY_DOWN;
     }
 
     /** The menu's click button for a mouse event: left is 0 and right is 1, as vanilla maps it. */
@@ -509,6 +529,13 @@ public abstract class HandledScreenMixin extends Screen {
     private void bettershulker$onKeyPressed(KeyEvent keyEvent, CallbackInfoReturnable<Boolean> ci) {
         int keyCode = keyEvent.key();
 
+        // The game switched to keyboard navigation before this ran. A preview key is aimed at the
+        // box under the mouse, so hand the mouse back its hover; otherwise the key finds no box and
+        // the preview closes until the mouse moves.
+        if (BetterShulkerClient.isTooltipActive() && bettershulker$isPreviewKey(keyEvent)) {
+            Minecraft.getInstance().setLastInputType(InputType.MOUSE);
+        }
+
         // 00000. Restock or Deposit via configurable restock key when tooltip is active
         if (ClientKeybinds.getRestockKey().matches(keyEvent) && BetterShulkerClient.isTooltipActive()
                 && ContainerPrediction.canInteract(bettershulker$self())) {
@@ -606,6 +633,14 @@ public abstract class HandledScreenMixin extends Screen {
                     ci.cancel();
                 }
             }
+        }
+    }
+
+    /** Releasing the key switches to keyboard navigation again, so undo that the same way. */
+    @Inject(method = "keyReleased", at = @At("HEAD"))
+    private void bettershulker$onKeyReleased(KeyEvent keyEvent, CallbackInfoReturnable<Boolean> ci) {
+        if (BetterShulkerClient.isTooltipActive() && bettershulker$isPreviewKey(keyEvent)) {
+            Minecraft.getInstance().setLastInputType(InputType.MOUSE);
         }
     }
 

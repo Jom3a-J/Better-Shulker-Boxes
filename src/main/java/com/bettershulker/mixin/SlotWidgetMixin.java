@@ -1,6 +1,7 @@
 package com.bettershulker.mixin;
 
 import com.bettershulker.BetterShulkerConfig;
+import com.bettershulker.client.SlotTooltipScope;
 import com.bettershulker.util.ContainerHelper;
 
 import net.minecraft.client.Minecraft;
@@ -109,5 +110,16 @@ public abstract class SlotWidgetMixin extends AbstractWidget {
 
         // White centre dot
         graphics.fill(px + 2, py + 2, px + 3, py + 3, 0xFFFFFFFF);
+    }
+
+    /** Brackets the slot's own tooltip build. See {@link SlotTooltipScope}. */
+    @Inject(method = "extractTooltipForNextRenderPass", at = @At("HEAD"))
+    private void bettershulker$onTooltipHead(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        SlotTooltipScope.setBuilding(true);
+    }
+
+    @Inject(method = "extractTooltipForNextRenderPass", at = @At("RETURN"))
+    private void bettershulker$onTooltipReturn(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        SlotTooltipScope.setBuilding(false);
     }
 }

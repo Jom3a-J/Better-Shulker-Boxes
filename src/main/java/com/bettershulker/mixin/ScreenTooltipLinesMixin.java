@@ -1,11 +1,11 @@
 package com.bettershulker.mixin;
 
 import com.bettershulker.BetterShulkerConfig;
+import com.bettershulker.client.SlotTooltipScope;
 import com.bettershulker.util.ContainerHelper;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -21,8 +21,8 @@ import java.util.List;
  * list of contents.
  *
  * <p>Up to 26.3 this hooked the container screen's own getTooltipFromContainerItem. Since 26.4
- * each slot widget asks {@link Screen#getTooltipFromItem} directly, so the hook moved here and
- * is limited to container screens, as before.</p>
+ * each slot widget asks the shared {@link Screen#getTooltipFromItem}, which the recipe book and
+ * item-list mods also use, so the trim only applies while a slot is building its tooltip.</p>
  */
 @Mixin(Screen.class)
 public abstract class ScreenTooltipLinesMixin {
@@ -31,7 +31,7 @@ public abstract class ScreenTooltipLinesMixin {
     private static void bettershulker$keepOnlyContainerName(Minecraft minecraft, ItemStack stack,
                                                             CallbackInfoReturnable<List<Component>> ci) {
         if (!BetterShulkerConfig.tooltipEnabled) return;
-        if (!(minecraft.gui.screen() instanceof AbstractContainerScreen<?>)) return;
+        if (!SlotTooltipScope.isBuilding()) return;
         if (!ContainerHelper.isContainer(stack)) return;
         List<Component> lines = ci.getReturnValue();
         if (lines.isEmpty()) return;

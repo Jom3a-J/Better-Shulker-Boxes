@@ -56,6 +56,7 @@ public class ShulkerInteractionGameTest implements FabricClientGameTest {
             leftClickOnAStackSwapsWhenDriftingOffTheSlot(context, singleplayer);
             leftDragSweepsStacksIntoTheCarriedBox(context, singleplayer);
             selectionSkipsEmptySlots(context, singleplayer);
+            previewKeysKeepTheBoxHovered(context, singleplayer);
             marksDoNotFollowToAnotherBox(context, singleplayer);
             restockPullsFromTheBoxIntoTheHotbar(context, singleplayer);
             depositPushesMatchingItemsIntoTheBox(context, singleplayer);
@@ -238,6 +239,34 @@ public class ShulkerInteractionGameTest implements FabricClientGameTest {
         int selected = context.computeOnClient(client -> BetterShulkerClient.getSelectedSlotIndex());
         assertTrue(selected == 13,
                 "the square should rest on the only occupied slot, sat on " + selected);
+
+        closeScreen(context);
+    }
+
+    /**
+     * Since 26.4 an arrow or Space press counts as keyboard navigation, and while it does the
+     * mouse is over no slot at all. The preview's own keys steer the box under the mouse, so
+     * pressing them must not lose that box or close its preview.
+     */
+    private void previewKeysKeepTheBoxHovered(ClientGameTestContext context, TestSingleplayerContext sp) {
+        givePlayer(sp, BOX_SLOT, GameTestSupport.boxHoldingInOrder(
+                new ItemStack(Items.DIAMOND, 1), new ItemStack(Items.EMERALD, 1)));
+        openInventory(context);
+        hoverInventorySlot(context, BOX_SLOT);
+        context.waitTicks(2);
+
+        int before = context.computeOnClient(client -> BetterShulkerClient.getSelectedSlotIndex());
+        context.getInput().pressKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_RIGHT));
+        context.waitTicks(2);
+        int after = context.computeOnClient(client -> BetterShulkerClient.getSelectedSlotIndex());
+        assertTrue(after != before, "the right arrow should move the square off slot " + before);
+        assertTrue(context.computeOnClient(client -> BetterShulkerClient.isTooltipActive()),
+                "the preview should stay open after an arrow key");
+
+        context.getInput().pressKey(ClientKeybinds.getSelectSlotKey());
+        context.waitTicks(2);
+        assertTrue(context.computeOnClient(client -> BetterShulkerClient.isTooltipActive()),
+                "the preview should stay open after the select key");
 
         closeScreen(context);
     }

@@ -54,6 +54,15 @@ final class GameTestSupport {
         return box;
     }
 
+    /** A Shulker Box holding {@code stacks} in its first slots, in order. */
+    static ItemStack boxHoldingInOrder(ItemStack... stacks) {
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        NonNullList<ItemStack> contents = NonNullList.withSize(27, ItemStack.EMPTY);
+        for (int i = 0; i < stacks.length; i++) contents.set(i, stacks[i]);
+        ContainerHelper.setContainerContents(box, contents);
+        return box;
+    }
+
     static void givePlayer(TestSingleplayerContext sp, int position, ItemStack stack) {
         sp.getServer().runOnServer(server -> {
             var player = server.getPlayerList().getPlayers().getFirst();
