@@ -8,6 +8,8 @@
     "GuiGraphicsTooltipMixin",
     "HandledScreenMixin",
     "ItemStackMixin",
+    "ScreenTooltipLinesMixin",
+    "SlotWidgetMixin",
     "TooltipRenderUtilMixin"
   ],
   "mixins": [

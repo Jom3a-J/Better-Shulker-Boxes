@@ -13,7 +13,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -57,11 +57,14 @@ final class LiveTooltipPreview {
     }
 
     public static void attachTo(Screen screen, CustomPreviewState previewState) {
-        Renderable preview = (graphics, mouseX, mouseY, delta) -> drawFixedCustomThemePreview(graphics, screen, previewState);
+        Renderable preview = graphics -> drawFixedCustomThemePreview(graphics, screen, previewState);
         try {
-            var method = Screen.class.getDeclaredMethod("addRenderableOnly", Renderable.class);
-            method.setAccessible(true);
-            method.invoke(screen, preview);
+            // 26.4 removed Screen.addRenderableOnly, so add to the list it used to fill.
+            var field = Screen.class.getDeclaredField("renderables");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var renderables = (java.util.List<Renderable>) field.get(screen);
+            renderables.add(preview);
         } catch (Exception ignored) {
             // Preview is optional; never break the settings screen if reflection is blocked.
         }
@@ -188,7 +191,7 @@ final class LiveTooltipPreview {
                                                      ResourcePackLayout layout, int x, int y,
                                                      int u, int v, int width, int height) {
         if (width <= 0 || height <= 0) return;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y,
+        graphics.blit(GuiPipeline.TEXTURED, texture, x, y,
                 (float) u, (float) v, width, height,
                 layout.textureWidth(), layout.textureHeight(), 0xFFFFFFFF);
     }
@@ -202,7 +205,7 @@ final class LiveTooltipPreview {
         }
 
         if (colors.usesVanillaPanelTexture()) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED,
+            graphics.blit(GuiPipeline.TEXTURED,
                     PREVIEW_SHULKER_PANEL_TEXTURE,
                     panelX,
                     panelY,
@@ -380,7 +383,7 @@ final class LiveTooltipPreview {
 
     private static void blitPreviewPanelSlice(GuiGraphicsExtractor graphics, int x, int y, int u, int v, int w, int h) {
         if (w <= 0 || h <= 0) return;
-        graphics.blit(RenderPipelines.GUI_TEXTURED,
+        graphics.blit(GuiPipeline.TEXTURED,
                 PREVIEW_SHULKER_PANEL_TEXTURE,
                 x,
                 y,

@@ -29,19 +29,19 @@ import java.util.List;
 @Mixin(GuiGraphicsExtractor.class)
 public abstract class GuiGraphicsTooltipMixin {
 
-    @Inject(method = "tooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;Z)V",
+    @Inject(method = "tooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;I)V",
             at = @At("HEAD"))
     private void bettershulker$flagModernTooltip(Font font, List<ClientTooltipComponent> components,
                                                   int x, int y, ClientTooltipPositioner positioner,
-                                                  Identifier style, boolean unusedFlag, CallbackInfo ci) {
+                                                  Identifier style, int linesBeforeExtraSpace, CallbackInfo ci) {
         ModernTooltipFrame.setSuppressNextBackground(ModernTooltipFrame.shouldSuppressFrame(components));
     }
 
-    @Inject(method = "tooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ZLnet/minecraft/world/item/ItemStack;)V",
+    @Inject(method = "tooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ILnet/minecraft/world/item/ItemStack;)V",
             at = @At("HEAD"), require = 0)
     private void bettershulker$flagModernTooltipNeoForge(Font font, List<ClientTooltipComponent> components,
                                                           int x, int y, ClientTooltipPositioner positioner,
-                                                          Identifier style, boolean unusedFlag, ItemStack stack,
+                                                          Identifier style, int linesBeforeExtraSpace, ItemStack stack,
                                                           CallbackInfo ci) {
         ModernTooltipFrame.setSuppressNextBackground(ModernTooltipFrame.shouldSuppressFrame(components));
     }

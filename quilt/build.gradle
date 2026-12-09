@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'net.fabricmc.fabric-loom' version '1.18.3'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
 group = rootProject.maven_group

@@ -17,8 +17,10 @@ import com.bettershulker.util.ContainerHelper;
 import com.bettershulker.util.ContainerTransfer;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.InputType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -58,28 +60,24 @@ public abstract class HandledScreenMixin extends Screen {
     // =========================================================================
 
     @Shadow
-    protected Slot hoveredSlot;
-
-    @Shadow
     protected int leftPos;
 
     @Shadow
     protected int topPos;
 
     /**
-     * Vanilla's own click from a mouse event. It turns the SDL button (left is 1 in 26.3) into the
-     * menu's click button (left is 0); passing the raw button made a left click a right click.
+     * Vanilla's click on a slot. Since 26.4 it takes the slot's widget and the menu's click button
+     * (left is 0), not the raw mouse button: see {@link #bettershulker$containerButton}.
      */
     @Shadow
-    private void slotClicked(Slot slot, int slotId, MouseButtonEvent event, ContainerInput clickType) {
-        throw new AssertionError();
-    }
+    protected abstract void slotClicked(SlotWidget slotWidget, int slotId, int buttonNum, ContainerInput containerInput);
 
-    /** The slot under a point. {@link #hoveredSlot} lags a frame behind, which a fast drag outruns. */
+    /**
+     * The slot widget under the mouse. Since 26.4 this reads the live mouse position on every
+     * call, so unlike the old hoveredSlot field it never lags a frame behind a fast drag.
+     */
     @Shadow
-    private Slot getHoveredSlot(double mouseX, double mouseY) {
-        throw new AssertionError();
-    }
+    protected abstract SlotWidget getHoveredSlot();
 
     // =========================================================================
     //  State Tracking Fields
@@ -99,7 +97,7 @@ public abstract class HandledScreenMixin extends Screen {
 
     /** The slot the drag's button went down on. Movement inside it is a click, not a drag. */
     @Unique
-    private static Slot bettershulker$pressSlot = null;
+    private static SlotWidget bettershulker$pressSlot = null;
 
     @Unique
     private static boolean bettershulker$leftPressSlot = false;
@@ -119,23 +117,43 @@ public abstract class HandledScreenMixin extends Screen {
     @Unique
     private static final Set<Integer> bettershulker$processedDragSlots = new HashSet<>();
 
-    @Unique
-    private boolean bettershulker$bouncePushed = false;
-
-    /** Whether the slot being drawn right now can take the carried stack, decided once per slot. */
-    @Unique
-    private boolean bettershulker$slotAcceptsCarried = false;
-
-    /** One hop of the "drop this in me" bounce, in milliseconds. */
-    @Unique
-    private static final long BOUNCE_PERIOD_MS = 1500L;
-
-    /** Peak lift of that hop, in GUI pixels. */
-    @Unique
-    private static final float BOUNCE_HEIGHT = 2.0f;
-
     protected HandledScreenMixin(Component title) {
         super(title);
+    }
+
+    /** The slot under the mouse, or null. */
+    @Unique
+    private Slot bettershulker$hoveredSlot() {
+        SlotWidget widget = this.getHoveredSlot();
+        return widget == null ? null : widget.slot();
+    }
+
+    /**
+     * Whether a key belongs to the preview. 26.4 counts an arrow or Space press as keyboard
+     * navigation, and while it does the mouse is over no slot, which loses the box these keys
+     * steer. See {@link #bettershulker$onKeyPressed}.
+     */
+    @Unique
+    private static boolean bettershulker$isPreviewKey(KeyEvent keyEvent) {
+        if (ClientKeybinds.getRestockKey().matches(keyEvent)
+                || ClientKeybinds.getSelectSlotKey().matches(keyEvent)
+                || ClientKeybinds.getExtractKey().matches(keyEvent)) return true;
+        if (!BetterShulkerConfig.secondaryTooltipEnabled) return false;
+        int keyCode = keyEvent.key();
+        return ClientKeybinds.getScrollLeftKey().matches(keyEvent)
+                || ClientKeybinds.getScrollRightKey().matches(keyEvent)
+                || keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_RIGHT
+                || keyCode == InputConstants.KEY_UP || keyCode == InputConstants.KEY_DOWN;
+    }
+
+    /** The menu's click button for a mouse event: left is 0 and right is 1, as vanilla maps it. */
+    @Unique
+    private static int bettershulker$containerButton(MouseButtonEvent event) {
+        return switch (event.button()) {
+            case InputConstants.MOUSE_BUTTON_LEFT -> 0;
+            case InputConstants.MOUSE_BUTTON_RIGHT -> 1;
+            default -> event.button();
+        };
     }
 
     @Unique
@@ -162,22 +180,23 @@ public abstract class HandledScreenMixin extends Screen {
         }
 
         ItemStack carried = bettershulker$self().getMenu().getCarried();
+        Slot hovered = bettershulker$hoveredSlot();
         ItemStack containerStack = ItemStack.EMPTY;
         // Always prefer the live menu stack. Prediction and server menu sync can replace the
         // ItemStack object while the tooltip state still holds the previous frame's copy.
-        if (this.hoveredSlot != null && this.hoveredSlot.hasItem()
-                && ContainerHelper.isContainer(this.hoveredSlot.getItem())) {
-            containerStack = this.hoveredSlot.getItem();
+        if (hovered != null && hovered.hasItem()
+                && ContainerHelper.isContainer(hovered.getItem())) {
+            containerStack = hovered.getItem();
         } else if (ContainerHelper.isContainer(carried)) {
             containerStack = carried;
         } else if (!BetterShulkerClient.getActiveContainerStack().isEmpty()) {
             containerStack = BetterShulkerClient.getActiveContainerStack();
         }
 
-        Slot sourceSlot = this.hoveredSlot != null && this.hoveredSlot.hasItem()
-                && ContainerHelper.isContainer(this.hoveredSlot.getItem())
-                && ItemStack.isSameItemSameComponents(this.hoveredSlot.getItem(), containerStack)
-                ? this.hoveredSlot
+        Slot sourceSlot = hovered != null && hovered.hasItem()
+                && ContainerHelper.isContainer(hovered.getItem())
+                && ItemStack.isSameItemSameComponents(hovered.getItem(), containerStack)
+                ? hovered
                 : null;
         if (!ContainerHelper.canAccessContainer(containerStack, player)
                 || (sourceSlot != null && !ContainerActions.canModifyContainerSlot(sourceSlot))) {
@@ -207,15 +226,17 @@ public abstract class HandledScreenMixin extends Screen {
         // Without the mod on the server every click here belongs to vanilla.
         if (!ContainerPrediction.canInteract(self)) return;
         ItemStack carried = self.getMenu().getCarried();
+        SlotWidget hoveredWidget = this.getHoveredSlot();
+        Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
 
         // Right-click on a container in inventory while carrying nothing → extract selected item
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT
             && carried.isEmpty()
-            && this.hoveredSlot != null
-            && this.hoveredSlot.hasItem()
-            && ContainerActions.canModifyContainerSlot(this.hoveredSlot)
-            && ContainerHelper.isContainer(this.hoveredSlot.getItem())) {
-            if (!ContainerActions.extractFromSlotToInventory(self, this.hoveredSlot)) return;
+            && hovered != null
+            && hovered.hasItem()
+            && ContainerActions.canModifyContainerSlot(hovered)
+            && ContainerHelper.isContainer(hovered.getItem())) {
+            if (!ContainerActions.extractFromSlotToInventory(self, hovered)) return;
             bettershulker$tapHandled = true;
             ci.setReturnValue(true);
             ci.cancel();
@@ -225,17 +246,17 @@ public abstract class HandledScreenMixin extends Screen {
         // Right-click on a container in inventory while carrying items → insert cursor items into container
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT
             && !carried.isEmpty()
-            && this.hoveredSlot != null
-            && this.hoveredSlot.hasItem()
-            && ContainerActions.canModifyContainerSlot(this.hoveredSlot)
-            && ContainerHelper.isContainer(this.hoveredSlot.getItem())) {
-            
+            && hovered != null
+            && hovered.hasItem()
+            && ContainerActions.canModifyContainerSlot(hovered)
+            && ContainerHelper.isContainer(hovered.getItem())) {
+
             // Safety check: keep Shulker Boxes and modded containers out of a Shulker Box
-            if (!ContainerHelper.canGoInsideShulkerBox(carried) && ContainerHelper.isShulkerBox(this.hoveredSlot.getItem())) {
+            if (!ContainerHelper.canGoInsideShulkerBox(carried) && ContainerHelper.isShulkerBox(hovered.getItem())) {
                 return;
             }
 
-            if (!ContainerActions.insertFromCursorToContainer(self, this.hoveredSlot, carried)) return;
+            if (!ContainerActions.insertFromCursorToContainer(self, hovered, carried)) return;
             bettershulker$tapHandled = true;
             ci.setReturnValue(true);
             ci.cancel();
@@ -249,7 +270,7 @@ public abstract class HandledScreenMixin extends Screen {
         bettershulker$dragButton = event.button();
         bettershulker$dragDidWork = false;
         bettershulker$dragFired = false;
-        bettershulker$pressSlot = this.getHoveredSlot(event.x(), event.y());
+        bettershulker$pressSlot = hoveredWidget;
         bettershulker$leftPressSlot = false;
         bettershulker$processedDragSlots.clear();
 
@@ -279,25 +300,24 @@ public abstract class HandledScreenMixin extends Screen {
         var self = bettershulker$self();
         // A drag that never reached another slot is a click on the one it began on, even if the
         // pointer has since drifted off it into empty space.
-        Slot clicked = bettershulker$leftPressSlot ? this.hoveredSlot : bettershulker$pressSlot;
+        SlotWidget clicked = bettershulker$leftPressSlot ? this.getHoveredSlot() : bettershulker$pressSlot;
 
-        if (!bettershulker$dragDidWork) {
+        if (!bettershulker$dragDidWork && clicked != null && clicked.slot().isActive()) {
+            Slot clickedSlot = clicked.slot();
             if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                 // Right-click tap → extract selected item to hovered slot. Tiny mouse jitter can fire
                 // mouseDragged before release, so treat any no-work drag as a normal tap.
-                if (clicked != null && clicked.isActive()) {
-                    if (!ContainerActions.tapExtractToSlot(self, clicked)) {
-                        // The custom action had no valid destination or source. The initial
-                        // mouseClicked was intercepted to start the drag, so replay the
-                        // vanilla click instead of swallowing a no-op right-click.
-                        this.slotClicked(clicked, clicked.index, event, ContainerInput.PICKUP);
-                    }
+                if (!ContainerActions.tapExtractToSlot(self, clickedSlot)) {
+                    // The custom action had no valid destination or source. The initial
+                    // mouseClicked was intercepted to start the drag, so replay the
+                    // vanilla click instead of swallowing a no-op right-click.
+                    this.slotClicked(clicked, clickedSlot.index, bettershulker$containerButton(event), ContainerInput.PICKUP);
                 }
-            } else if (clicked != null && clicked.isActive()) {
+            } else {
                 // Left-click tap → simulate vanilla click to grab/place the carried container.
                 // Previously this was skipped after even a 1px accidental drag, swallowing the click
                 // and making users click twice to pick up or release the item.
-                this.slotClicked(clicked, clicked.index, event, ContainerInput.PICKUP);
+                this.slotClicked(clicked, clickedSlot.index, bettershulker$containerButton(event), ContainerInput.PICKUP);
             }
         }
 
@@ -326,7 +346,7 @@ public abstract class HandledScreenMixin extends Screen {
             return;
         }
 
-        Slot slot = this.getHoveredSlot(event.x(), event.y());
+        SlotWidget slot = this.getHoveredSlot();
         if (!bettershulker$leftPressSlot) {
             // A hand drifts a pixel or two during a click. Treating that as a drag swept the
             // clicked stack into the carried box, where vanilla would have swapped the two. Only
@@ -340,9 +360,9 @@ public abstract class HandledScreenMixin extends Screen {
                 return;
             }
             bettershulker$leftPressSlot = true;
-            bettershulker$dragOverSlot(self, bettershulker$pressSlot);
+            if (bettershulker$pressSlot != null) bettershulker$dragOverSlot(self, bettershulker$pressSlot.slot());
         }
-        bettershulker$dragOverSlot(self, slot);
+        bettershulker$dragOverSlot(self, slot == null ? null : slot.slot());
 
         ci.setReturnValue(true);
         ci.cancel();
@@ -440,17 +460,29 @@ public abstract class HandledScreenMixin extends Screen {
     //  Scroll wheel — cycle through tooltip selected item
     // =========================================================================
 
-    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
-    private void bettershulker$onMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount, CallbackInfoReturnable<Boolean> ci) {
-        if (!BetterShulkerConfig.secondaryTooltipEnabled) return;
+    /**
+     * Since 26.4 the container screen no longer declares mouseScrolled: scrolling goes to the
+     * slot widget under the mouse, which only bundles use. This override puts the box's scroll
+     * ahead of that, and a container carried on the cursor scrolls even away from any slot.
+     */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (bettershulker$onMouseScrolled(horizontalAmount, verticalAmount)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Unique
+    private boolean bettershulker$onMouseScrolled(double horizontalAmount, double verticalAmount) {
+        if (!BetterShulkerConfig.secondaryTooltipEnabled) return false;
 
         var self = bettershulker$self();
 
         boolean handled = false;
 
         // Scroll when hovering a container in the inventory
-        if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-            ItemStack hoveredStack = this.hoveredSlot.getItem();
+        Slot hovered = bettershulker$hoveredSlot();
+        if (hovered != null && hovered.hasItem()) {
+            ItemStack hoveredStack = hovered.getItem();
             if (ContainerHelper.isContainer(hoveredStack)) {
                 if (bettershulker$consumeTooltipScrollStep()) {
                     int delta = verticalAmount != 0 ? (int)Math.signum(-verticalAmount) : (int)Math.signum(-horizontalAmount);
@@ -486,10 +518,7 @@ public abstract class HandledScreenMixin extends Screen {
             }
         }
 
-        if (handled) {
-            ci.setReturnValue(true);
-            ci.cancel();
-        }
+        return handled;
     }
 
     // =========================================================================
@@ -499,6 +528,13 @@ public abstract class HandledScreenMixin extends Screen {
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void bettershulker$onKeyPressed(KeyEvent keyEvent, CallbackInfoReturnable<Boolean> ci) {
         int keyCode = keyEvent.key();
+
+        // The game switched to keyboard navigation before this ran. A preview key is aimed at the
+        // box under the mouse, so hand the mouse back its hover; otherwise the key finds no box and
+        // the preview closes until the mouse moves.
+        if (BetterShulkerClient.isTooltipActive() && bettershulker$isPreviewKey(keyEvent)) {
+            Minecraft.getInstance().setLastInputType(InputType.MOUSE);
+        }
 
         // 00000. Restock or Deposit via configurable restock key when tooltip is active
         if (ClientKeybinds.getRestockKey().matches(keyEvent) && BetterShulkerClient.isTooltipActive()
@@ -560,8 +596,9 @@ public abstract class HandledScreenMixin extends Screen {
                 boolean handledKey = false;
 
                 // Keyboard cycle when hovering a container in the inventory
-                if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-                    ItemStack hoveredStack = this.hoveredSlot.getItem();
+                Slot hovered = bettershulker$hoveredSlot();
+                if (hovered != null && hovered.hasItem()) {
+                    ItemStack hoveredStack = hovered.getItem();
                     if (ContainerHelper.isContainer(hoveredStack) && ContainerSelection.hasContents(hoveredStack)) {
                         int oldSlot = BetterShulkerClient.getSelectedSlotIndex();
                         int newSlot = ContainerSelection.nextSlot(oldSlot, scrollDelta, hoveredStack);
@@ -599,31 +636,52 @@ public abstract class HandledScreenMixin extends Screen {
         }
     }
 
+    /** Releasing the key switches to keyboard navigation again, so undo that the same way. */
+    @Inject(method = "keyReleased", at = @At("HEAD"))
+    private void bettershulker$onKeyReleased(KeyEvent keyEvent, CallbackInfoReturnable<Boolean> ci) {
+        if (BetterShulkerClient.isTooltipActive() && bettershulker$isPreviewKey(keyEvent)) {
+            Minecraft.getInstance().setLastInputType(InputType.MOUSE);
+        }
+    }
+
     // =========================================================================
     //  Render — tooltip + fill overlay
     // =========================================================================
 
-    @Inject(method = "extractTooltip", at = @At("HEAD"))
-    private void bettershulker$setEnderChestTooltipSource(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                                           CallbackInfo ci) {
+    /**
+     * Since 26.4 each slot widget builds its own tooltip while the slots are drawn, and building
+     * it asks the stack for its tooltip image. Name the Ender Chest the preview reads from before
+     * that, and stop naming it once the slots are done.
+     */
+    @Inject(method = "extractSlots", at = @At("HEAD"))
+    private void bettershulker$setEnderChestTooltipSource(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         ItemStack carried = bettershulker$self().getMenu().getCarried();
+        Slot hovered = bettershulker$hoveredSlot();
         int sourceSlotId = EnderChestRequestPayload.ANY_ACCESSIBLE_SOURCE;
-        if (this.hoveredSlot != null
-                && this.hoveredSlot.hasItem()
-                && ContainerHelper.isEnderChest(this.hoveredSlot.getItem())) {
-            sourceSlotId = MenuSlotRef.encode(this.hoveredSlot, Minecraft.getInstance().player);
+        if (hovered != null
+                && hovered.hasItem()
+                && ContainerHelper.isEnderChest(hovered.getItem())) {
+            sourceSlotId = MenuSlotRef.encode(hovered, Minecraft.getInstance().player);
         } else if (ContainerHelper.isEnderChest(carried)) {
             sourceSlotId = EnderChestRequestPayload.CARRIED_SOURCE_SLOT;
         }
         EnderChestCache.setEnderChestTooltipSourceSlot(sourceSlotId);
     }
 
-    @Inject(method = "extractTooltip", at = @At("RETURN"))
-    private void bettershulker$onExtractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                                 CallbackInfo ci) {
+    @Inject(method = "extractSlots", at = @At("RETURN"))
+    private void bettershulker$clearEnderChestTooltipSource(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        EnderChestCache.setEnderChestTooltipSourceSlot(EnderChestRequestPayload.ANY_ACCESSIBLE_SOURCE);
+    }
+
+    /** Runs once the slots, and so the hovered slot's tooltip, are done for this frame. */
+    @Unique
+    private void bettershulker$updateTooltipState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         BetterShulkerClient.setLastMouseX(mouseX);
         BetterShulkerClient.setLastMouseY(mouseY);
-        boolean hovering = bettershulker$isHoveringContainer();
+        Slot hovered = bettershulker$hoveredSlot();
+        boolean hovering = bettershulker$isHoveringContainer(hovered);
         var self = bettershulker$self();
         ItemStack carried = self.getMenu().getCarried();
         boolean carryingContainer = ContainerHelper.isContainer(carried);
@@ -639,7 +697,7 @@ public abstract class HandledScreenMixin extends Screen {
         ItemStack hoveredContainer = ItemStack.EMPTY;
         if (tooltipActive) {
             if (hovering) {
-                hoveredContainer = this.hoveredSlot.getItem();
+                hoveredContainer = hovered.getItem();
             } else if (carryingContainer) {
                 hoveredContainer = carried;
             }
@@ -648,7 +706,7 @@ public abstract class HandledScreenMixin extends Screen {
 
         int activeRef = ContainerSelection.NO_ACTIVE_CONTAINER;
         if (tooltipActive && hovering) {
-            activeRef = MenuSlotRef.encode(this.hoveredSlot, Minecraft.getInstance().player);
+            activeRef = MenuSlotRef.encode(hovered, Minecraft.getInstance().player);
         } else if (tooltipActive && carryingContainer) {
             activeRef = ContainerSelection.CARRIED_CONTAINER;
         }
@@ -681,32 +739,13 @@ public abstract class HandledScreenMixin extends Screen {
             graphics.setTooltipForNextFrame(mc.font,
                     textLines, Optional.of(data), mouseX, mouseY);
         }
-
-        EnderChestCache.setEnderChestTooltipSourceSlot(EnderChestRequestPayload.ANY_ACCESSIBLE_SOURCE);
     }
 
-    @Inject(method = "getTooltipFromContainerItem", at = @At("RETURN"), cancellable = true)
-    private void bettershulker$onGetTooltipFromContainerItem(ItemStack stack,
-                                                               CallbackInfoReturnable<List<Component>> ci) {
-        if (!BetterShulkerConfig.tooltipEnabled) return;
-        if (!ContainerHelper.isContainer(stack)) return;
-        List<Component> lines = ci.getReturnValue();
-        if (lines.isEmpty()) return;
-        // Keep the first vanilla line: it is the container's own name (for example,
-        // "Shulker Box"). The custom selected-item label is drawn separately and attached
-        // to the preview panel edge, so it does not replace this container name.
-        ci.setReturnValue(List.of(lines.getFirst()));
-    }
-
-    @Inject(method = {"extractContents"}, at = @At("RETURN"))
-    private void bettershulker$onExtractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                                  float delta, CallbackInfo ci) {
+    @Inject(method = "extractContents", at = @At("RETURN"))
+    private void bettershulker$onExtractContents(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        bettershulker$updateTooltipState(graphics);
         ContainerPrediction.verifyPredictions(bettershulker$self());
         bettershulker$renderContainerOverlay(graphics);
-        if (this.bettershulker$bouncePushed) {
-            graphics.pose().popMatrix();
-            this.bettershulker$bouncePushed = false;
-        }
     }
 
     // =========================================================================
@@ -717,8 +756,9 @@ public abstract class HandledScreenMixin extends Screen {
     private void bettershulker$renderContainerOverlay(GuiGraphicsExtractor graphics) {
         try {
             if (!BetterShulkerConfig.fillIndicatorEnabled) return;
-            if (this.hoveredSlot == null || !this.hoveredSlot.hasItem()) return;
-            ItemStack containerStack = this.hoveredSlot.getItem();
+            Slot hovered = bettershulker$hoveredSlot();
+            if (hovered == null || !hovered.hasItem()) return;
+            ItemStack containerStack = hovered.getItem();
             if (!ContainerHelper.isContainer(containerStack)) return;
 
             var player = Minecraft.getInstance().player;
@@ -727,8 +767,8 @@ public abstract class HandledScreenMixin extends Screen {
             int usedSlots = ContainerSelection.occupiedSlotCount(containerStack);
             float fillFraction = (float) usedSlots / ContainerHelper.SHULKER_SLOT_COUNT;
 
-            int slotX = this.leftPos + this.hoveredSlot.x;
-            int slotY = this.topPos + this.hoveredSlot.y;
+            int slotX = this.leftPos + hovered.x;
+            int slotY = this.topPos + hovered.y;
 
             graphics.fill(slotX + 1, slotY + 15, slotX + 17, slotY + 17, 0x80000000);
 
@@ -753,10 +793,10 @@ public abstract class HandledScreenMixin extends Screen {
     }
 
     @Unique
-    private boolean bettershulker$isHoveringContainer() {
-        return this.hoveredSlot != null && this.hoveredSlot.hasItem()
-                && ContainerHelper.isContainer(this.hoveredSlot.getItem())
-                && ContainerSelection.hasContents(this.hoveredSlot.getItem());
+    private static boolean bettershulker$isHoveringContainer(Slot hovered) {
+        return hovered != null && hovered.hasItem()
+                && ContainerHelper.isContainer(hovered.getItem())
+                && ContainerSelection.hasContents(hovered.getItem());
     }
 
     /** Sends an interaction, predicting it locally first. See {@link ContainerPrediction}. */
@@ -776,70 +816,5 @@ public abstract class HandledScreenMixin extends Screen {
         BetterShulkerClient.setActiveContainerStack(ItemStack.EMPTY);
         EnderChestCache.setEnderChestTooltipSourceSlot(EnderChestRequestPayload.ANY_ACCESSIBLE_SOURCE);
         BetterShulkerClient.clearSelectedSlotsSet();
-    }
-
-    @Unique
-    private boolean bettershulker$slotContainerAcceptsCarried(Slot slot, ItemStack carried) {
-        if (carried.isEmpty()) return false;
-        ItemStack slotStack = slot.getItem();
-        if (!ContainerHelper.isShulkerBox(slotStack) || !ContainerHelper.canGoInsideShulkerBox(carried)) return false;
-        // A box the click would refuse, stacked or locked, must not invite the drop either.
-        return ContainerHelper.canAccessContainer(slotStack, Minecraft.getInstance().player)
-                && ContainerHelper.canInsertInto(slotStack, carried);
-    }
-
-    @Inject(method = "extractSlot", at = @At("HEAD"))
-    private void bettershulker$onExtractSlotHead(GuiGraphicsExtractor graphics, Slot slot, int x, int y, CallbackInfo ci) {
-        // Decided once here and reused on the way out. The test reads the box's contents, which
-        // costs a copy of all 27 slots, and this runs for every slot on screen every frame; asking
-        // twice doubled that for nothing. It also guarantees the pose push and pop agree, since
-        // both now consult the same recorded answer.
-        var self = bettershulker$self();
-        this.bettershulker$slotAcceptsCarried = BetterShulkerConfig.tooltipEnabled
-                && bettershulker$slotContainerAcceptsCarried(slot, self.getMenu().getCarried());
-
-        if (!BetterShulkerConfig.containerBounceEnabled) return;
-        if (this.bettershulker$slotAcceptsCarried) {
-            if (this.bettershulker$bouncePushed) {
-                graphics.pose().popMatrix();
-                this.bettershulker$bouncePushed = false;
-            }
-            // Slow vertical hop. One half-sine per cycle lifts the box and sets it back down,
-            // resting at zero between hops; a full sine would drift it up and down forever and
-            // read as a hover rather than a bounce.
-            long time = System.currentTimeMillis();
-            double phase = (time % BOUNCE_PERIOD_MS) * (Math.PI / BOUNCE_PERIOD_MS);
-            float bounceY = -(float) Math.sin(phase) * BOUNCE_HEIGHT;
-
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(0.0f, bounceY);
-            this.bettershulker$bouncePushed = true;
-        }
-    }
-
-    @Inject(method = "extractSlot", at = @At("RETURN"))
-    private void bettershulker$onExtractSlotReturn(GuiGraphicsExtractor graphics, Slot slot, int x, int y, CallbackInfo ci) {
-        if (this.bettershulker$slotAcceptsCarried) {
-            if (this.bettershulker$bouncePushed) {
-                // Pop the bounce translation matrix
-                graphics.pose().popMatrix();
-                this.bettershulker$bouncePushed = false;
-            }
-
-            // Draw a gorgeous pixel-perfect emerald green plus icon with a white center dot and black shadow in top-right corner
-            int px = slot.x + 11;
-            int py = slot.y + 1;
-
-            // Black shadow (offset 1px down-right)
-            graphics.fill(px + 2 + 1, py + 1, px + 3 + 1, py + 5 + 1, 0xFF000000);
-            graphics.fill(px + 1, py + 2 + 1, px + 5 + 1, py + 3 + 1, 0xFF000000);
-
-            // Green plus core (emerald/lime green)
-            graphics.fill(px + 2, py, px + 3, py + 5, 0xFF55FF55);
-            graphics.fill(px, py + 2, px + 5, py + 3, 0xFF55FF55);
-
-            // Center white dot for premium depth
-            graphics.fill(px + 2, py + 2, px + 3, py + 3, 0xFFFFFFFF);
-        }
     }
 }

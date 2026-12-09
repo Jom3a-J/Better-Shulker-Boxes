@@ -2,6 +2,7 @@ package com.bettershulker.util;
 
 import com.bettershulker.BetterShulkerConfig;
 
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -9,6 +10,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.Optional;
 
 /**
  * The sound an insert or extract makes.
@@ -23,6 +26,14 @@ public final class InteractionSounds {
     private InteractionSounds() {}
 
     /**
+     * 26.4 groups block sounds per material, and any of them may be absent. Falls back to the
+     * pickup sound rather than going silent.
+     */
+    private static SoundEvent blockSound(Optional<Holder<SoundEvent>> sound) {
+        return sound.map(Holder::value).orElse(SoundEvents.ITEM_PICKUP);
+    }
+
+    /**
      * Returns the contextual sound for an ItemStack based on its material.
      */
     public static SoundEvent getContextualSound(ItemStack stack, boolean isInsert) {
@@ -33,13 +44,13 @@ public final class InteractionSounds {
         String itemPath = BuiltInRegistries.ITEM.getKey(item).getPath().toLowerCase();
 
         if (ContainerHelper.containsAny(itemPath, "diamond", "emerald", "nether_star", "amethyst_shard")) {
-            return isInsert ? SoundEvents.AMETHYST_CLUSTER_PLACE : SoundEvents.AMETHYST_CLUSTER_HIT;
+            return isInsert ? blockSound(SoundEvents.AMETHYST_CLUSTER.placeSound()) : blockSound(SoundEvents.AMETHYST_CLUSTER.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "ender", "eye", "totem", "echo_shard", "beacon", "nether_brick", "quartz")) {
-            return isInsert ? SoundEvents.AMETHYST_BLOCK_CHIME : SoundEvents.AMETHYST_BLOCK_HIT;
+            return isInsert ? SoundEvents.AMETHYST_BLOCK_CHIME : blockSound(SoundEvents.AMETHYST_BLOCK.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "glass", "glowstone", "lantern", "spyglass", "amethyst_cluster", "amethyst_bud")) {
-            return isInsert ? SoundEvents.GLASS_PLACE : SoundEvents.GLASS_HIT;
+            return isInsert ? blockSound(SoundEvents.GLASS.placeSound()) : blockSound(SoundEvents.GLASS.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "potion", "bottle", "bucket_of", "milk_bucket", "honey_bottle", "dragon_breath")) {
             return isInsert ? SoundEvents.BOTTLE_FILL : SoundEvents.BOTTLE_EMPTY;
@@ -50,18 +61,18 @@ public final class InteractionSounds {
         }
         if (ContainerHelper.containsAny(itemPath, "iron", "gold", "netherite", "copper", "metal", "chain", "bucket", "anvil",
                 "rail", "minecart")) {
-            return isInsert ? SoundEvents.METAL_PLACE : SoundEvents.METAL_HIT;
+            return isInsert ? blockSound(SoundEvents.METAL.placeSound()) : blockSound(SoundEvents.METAL.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "stone", "cobblestone", "obsidian", "deepslate", "brick", "granite", "diorite",
                 "andesite", "sandstone", "basalt", "ore")) {
-            return isInsert ? SoundEvents.STONE_PLACE : SoundEvents.STONE_HIT;
+            return isInsert ? blockSound(SoundEvents.STONE.placeSound()) : blockSound(SoundEvents.STONE.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "wood", "plank", "log", "stick", "door", "fence", "chest", "sign", "boat",
                 "sapling", "crafting_table")) {
-            return isInsert ? SoundEvents.WOOD_PLACE : SoundEvents.WOOD_HIT;
+            return isInsert ? blockSound(SoundEvents.WOOD.placeSound()) : blockSound(SoundEvents.WOOD.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "sand", "gravel", "dirt", "clay", "snow", "mud", "soul_sand", "mycelium", "podzol")) {
-            return isInsert ? SoundEvents.SAND_PLACE : SoundEvents.SAND_HIT;
+            return isInsert ? blockSound(SoundEvents.SAND.placeSound()) : blockSound(SoundEvents.SAND.hitSound());
         }
         if (ContainerHelper.containsAny(itemPath, "seed", "crop", "wheat", "carrot", "potato", "apple", "food", "leaf", "leaves",
                 "paper", "wool", "leather", "feather", "egg", "string", "flower", "grass", "sugar_cane",

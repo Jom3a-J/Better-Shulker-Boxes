@@ -1,7 +1,7 @@
 package com.bettershulker.client.render;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -151,7 +151,7 @@ final class ResourcePackPanelPainter {
     private void blitSlice(GuiGraphicsExtractor context, Identifier texture, int x, int y,
                                        int u, int v, int w, int h, int renderColor) {
         if (w <= 0 || h <= 0) return;
-        context.blit(RenderPipelines.GUI_TEXTURED,
+        context.blit(GuiPipeline.TEXTURED,
                 texture,
                 x,
                 y,

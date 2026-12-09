@@ -1,7 +1,8 @@
 package com.bettershulker.client.render;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -41,10 +42,11 @@ final class VanillaTooltipTextures {
                     .orElse(null);
             if (vanillaResource == null) return source;
 
-            try (InputStream input = vanillaResource.open()) {
-                NativeImage image = NativeImage.read(input);
+            // The texture keeps its own copy of the pixels, so the image is closed here.
+            try (InputStream input = vanillaResource.open(); NativeImage image = NativeImage.read(input)) {
                 Identifier dynamicId = Identifier.fromNamespaceAndPath("bettershulker", "dynamic/" + name);
-                Minecraft.getInstance().getTextureManager().register(dynamicId, new DynamicTexture(() -> name, image));
+                Minecraft.getInstance().getTextureManager().registerProvider(dynamicId,
+                        new ExternalTextureProvider(TextureResources.from2dImage(() -> name, image)));
                 return dynamicId;
             }
         } catch (Exception ignored) {
