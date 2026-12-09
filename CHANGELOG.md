@@ -4,8 +4,13 @@
 
 ### Changed
 
-- **Updated to Minecraft 26.4** on Fabric, NeoForge and Quilt. Needs Cloth Config 26.4.162 or
-  newer. 26.3 stays on the 1.6.5 release.
+- **Updated to Minecraft 26.4** on Fabric and NeoForge. Needs Cloth Config 26.4.162 or newer.
+  26.3 stays on the 1.6.5 release.
+- 26.4 rebuilt the container screen around a widget per slot, so the preview, clicks, drags,
+  scrolling and the "drop it here" bounce were moved onto the new slot widgets. They behave as
+  before.
+- **Quilt is not available for 26.4 yet.** Fabric API and Cloth Config for 26.4 need Fabric
+  Loader 0.20, and the newest Quilt Loader (0.31.0-beta.6) does not provide it.
 
 ## 1.6.5
 
