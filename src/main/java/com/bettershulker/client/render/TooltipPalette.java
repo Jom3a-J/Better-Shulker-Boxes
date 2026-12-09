@@ -3,6 +3,7 @@ package com.bettershulker.client.render;
 import com.bettershulker.BetterShulkerConfig;
 
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 
 import static com.bettershulker.client.render.ThemeColorUtil.blendColor;
@@ -85,7 +86,7 @@ public final class TooltipPalette {
             return blendColor(ENDER_PURPLE_COLOR, ENDER_ACCENT_COLOR, 0.18f);
         }
         if (this.color != null) {
-            return 0xFF000000 | this.color.getTextureDiffuseColor();
+            return 0xFF000000 | CommonColors.TEXTURE_TINT_COLORS.pick(this.color);
         }
         return 0;
     }
@@ -95,7 +96,7 @@ public final class TooltipPalette {
             return blendColor(ENDER_PURPLE_COLOR, ENDER_ACCENT_COLOR, 0.22f);
         }
         if (this.color != null) {
-            return 0xFF000000 | this.color.getTextureDiffuseColor();
+            return 0xFF000000 | CommonColors.TEXTURE_TINT_COLORS.pick(this.color);
         }
         return 0xFF8932B8;
     }
@@ -170,7 +171,7 @@ public final class TooltipPalette {
             badgeBg = 0xE0100018;
             select = 0xFF00FFDD;
         } else if (this.color != null) {
-            int raw = 0xFF000000 | this.color.getTextureDiffuseColor();
+            int raw = 0xFF000000 | CommonColors.TEXTURE_TINT_COLORS.pick(this.color);
             baseBorder = blendColor(raw, 0xFF000000, 0.35f);
             baseTint = withAlpha(raw, 95);
             badgeBg = withAlpha(blendColor(raw, 0xFF000000, 0.55f), 230);

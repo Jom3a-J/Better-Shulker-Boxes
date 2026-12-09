@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.6
+
+### Changed
+
+- **Updated to Minecraft 26.4** on Fabric, NeoForge and Quilt. Needs Cloth Config 26.4.162 or
+  newer. 26.3 stays on the 1.6.5 release.
+
 ## 1.6.5
 
 ### Fixed

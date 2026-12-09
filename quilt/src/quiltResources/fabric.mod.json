@@ -27,7 +27,7 @@
   "depends": {
     "quilt_loader": ">=${quilt_loader_version_min}",
     "fabricloader": ">=${loader_version_min}",
-    "minecraft": "~26.3",
+    "minecraft": "~26.4",
     "java": ">=25",
     "fabric-api": "*",
     "cloth-config": ">=${cloth_config_version_min}"

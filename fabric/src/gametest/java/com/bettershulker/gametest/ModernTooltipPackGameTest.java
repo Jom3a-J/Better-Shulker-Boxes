@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -268,7 +269,7 @@ public class ModernTooltipPackGameTest implements FabricClientGameTest {
      */
     private void cardsKeepTheirDyesHue(Map<DyeColor, Integer> cards) {
         cards.forEach((color, card) -> {
-            int dye = color.getTextureDiffuseColor();
+            int dye = CommonColors.TEXTURE_TINT_COLORS.pick(color);
             assertTrue(channelOrder(card).equals(channelOrder(dye)), String.format(
                     "the %s card is #%06X, whose channels run %s while the dye's #%06X run %s",
                     color.getName(), card & 0xFFFFFF, channelOrder(card),

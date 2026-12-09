@@ -10,11 +10,11 @@ Better Shulker Boxes is a highly interactive UI/UX mod that revolutionizes how y
 
 | | |
 |---|---|
-| Minecraft | 26.3 |
+| Minecraft | 26.4 |
 | Java | 25 or newer |
-| Fabric | Fabric Loader 0.19.0+, Fabric API, Cloth Config 26.3.158+ |
-| NeoForge | NeoForge 26.3.0.1-beta+, Cloth Config 26.3.158+ |
-| Quilt | Quilt Loader 0.31.0-beta.4+, Fabric API, Cloth Config 26.3.158+ |
+| Fabric | Fabric Loader 0.19.0+, Fabric API, Cloth Config 26.4.162+ |
+| NeoForge | NeoForge 26.4.0.0-beta+, Cloth Config 26.4.162+ |
+| Quilt | Quilt Loader 0.31.0-beta.4+, Fabric API, Cloth Config 26.4.162+ |
 
 Mod Menu is optional on Fabric and Quilt; the settings screen is reachable from the in-game keybind
 either way.

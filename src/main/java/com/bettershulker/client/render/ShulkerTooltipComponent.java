@@ -8,7 +8,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -320,7 +320,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
             packPainter().drawFull(context, panelX, panelY);
             return;
         }
-        context.blit(RenderPipelines.GUI_TEXTURED,
+        context.blit(GuiPipeline.TEXTURED,
                 getPanelTexture(), panelX, panelY, PANEL_TEXTURE_U, PANEL_TEXTURE_V,
                 PANEL_WIDTH, getPanelHeight(), 256, 256, getPanelRenderColor());
     }
@@ -388,7 +388,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
     private void blitFullStyleCompactSlice(GuiGraphicsExtractor context, Identifier texture, int x, int y,
                                            int u, int v, int w, int h, int renderColor) {
         if (w <= 0 || h <= 0) return;
-        context.blit(RenderPipelines.GUI_TEXTURED,
+        context.blit(GuiPipeline.TEXTURED,
                 texture,
                 x,
                 y,
@@ -448,7 +448,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
 
     private void blitCompactCapSlice(GuiGraphicsExtractor context, int x, int y, int u, int v, int w, int h) {
         if (w <= 0 || h <= 0) return;
-        context.blit(RenderPipelines.GUI_TEXTURED,
+        context.blit(GuiPipeline.TEXTURED,
                 this.isEnderChest ? VanillaTooltipTextures.shulker() : SHULKER_PANEL_TEXTURE,
                 x,
                 y,
@@ -595,7 +595,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
         context.fill(panelX + PANEL_WIDTH / 2 - 12, panelY + 5, panelX + PANEL_WIDTH / 2 + 12, panelY + 6, purple);
 
         // Existing Ender tooltip cap: reuse the regular Shulker-shaped closure, then lightly tint it.
-        context.blit(RenderPipelines.GUI_TEXTURED,
+        context.blit(GuiPipeline.TEXTURED,
                 VanillaTooltipTextures.shulker(),
                 panelX,
                 capY,
@@ -975,7 +975,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
                 tooltipAnchorY,
                 DefaultTooltipPositioner.INSTANCE,
                 selectedStack.get(DataComponents.TOOLTIP_STYLE),
-                false);
+                0);
     }
 
     private void drawVanillaSelectedNameTooltip(Font font, GuiGraphicsExtractor context, int panelX, int panelY, ItemStack selectedStack, int nameColor) {
@@ -1005,7 +1005,7 @@ public class ShulkerTooltipComponent implements ClientTooltipComponent {
                 tooltipAnchorY,
                 DefaultTooltipPositioner.INSTANCE,
                 selectedStack.get(DataComponents.TOOLTIP_STYLE),
-                false);
+                0);
     }
 
     private void drawCustomSelectedNameBadge(Font font, GuiGraphicsExtractor context,
